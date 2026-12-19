@@ -1,8 +1,9 @@
-const CACHE_NAME = 'tarifas-fusaya-v2';
+const CACHE_NAME = 'tarifas-fusaya-v3';
 
 const ARCHIVOS = [
   './',
   './index.html',
+  './lugares.json',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -25,7 +26,7 @@ self.addEventListener('activate', function(event) {
       return Promise.all(
         names
           .filter(function(name) {
-            return name !== CACHE_NAME;
+            return name.startsWith('tarifas-fusaya-') && name !== CACHE_NAME;
           })
           .map(function(name) {
             return caches.delete(name);
@@ -44,7 +45,7 @@ self.addEventListener('fetch', function(event) {
 
   const url = new URL(event.request.url);
 
-  if (url.origin !== self.location.origin) {
+  if (!url.href.startsWith(self.registration.scope)) {
     return;
   }
 
@@ -52,6 +53,7 @@ self.addEventListener('fetch', function(event) {
   if (
     url.pathname.endsWith('/') ||
     url.pathname.endsWith('/index.html') ||
+    url.pathname.endsWith('/lugares.json') ||
     url.pathname.endsWith('/manifest.json') ||
     url.pathname.endsWith('/sw.js')
   ) {
