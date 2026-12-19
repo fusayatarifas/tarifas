@@ -412,7 +412,7 @@
   <script>
 
 const campo=document.getElementById('consulta'),estado=document.getElementById('estado'),resultados=document.getElementById('resultados'),seleccion=document.getElementById('seleccion');
-const LIVE='';
+const LIVE='https://script.google.com/macros/s/AKfycbzP7C_6ztY-vesysVVTIDEllVDC2GiVnudK1z-LeVfPq4GRM11Yh3WXil-_CbZfaZZF/exec';
 let lugares=[], aviso='',seleccionActual=null;
 function normal(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
 function indexar(rows){return rows.map(item=>{const nombre=normal(item.lugar);return {item,nombre,txt:[nombre,normal(item.zona),normal(item.municipio),normal(item.tipo)].join(' ')}})}
@@ -433,11 +433,11 @@ let cargando=false;
 async function cargar(){
  if(cargando)return;cargando=true;
  try{
-  let rows;aviso='';
+  let rows;
   try{
    if(!LIVE)throw Error();
-   const r=await fetch(LIVE,{cache:'no-store',signal:AbortSignal.timeout(15000)});
-   rows=await r.json();if(!Array.isArray(rows)||!rows.length)throw Error();
+   const r=await fetch(LIVE,{cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(15000):undefined});
+   rows=await r.json();if(!Array.isArray(rows)||!rows.length)throw Error();aviso='';
    try{localStorage.setItem('fusaya-tarifas-v3',JSON.stringify(rows))}catch{}
   }catch{
    if(LIVE)aviso='Sin actualización. Confirma el precio con la oficina.';
@@ -452,7 +452,14 @@ async function cargar(){
  }catch{aviso='No se pudo cargar el catálogo. Revisa tu conexión y actualiza.';estado.textContent=aviso}
  finally{cargando=false}
 }
-cargar();document.addEventListener('visibilitychange',()=>{if(!document.hidden)cargar()});window.addEventListener('online',cargar);
+async function inicio(){
+ let rows;
+ try{rows=JSON.parse(localStorage.getItem('fusaya-tarifas-v3'))}catch{}
+ try{if(!Array.isArray(rows)||!rows.length)rows=await (await fetch('./lugares.json')).json();
+ if(!lugares.length){lugares=indexar(rows);aviso='Verificando actualización…';pintar()}}catch{}
+ await cargar();
+}
+inicio();document.addEventListener('visibilitychange',()=>{if(!document.hidden)cargar()});window.addEventListener('online',cargar);
     function mostrarResultados(lista) {
 
       resultados.replaceChildren();
