@@ -1,0 +1,41 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102a4c"><title>FUSAYA · Administrar tarifas</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#eff3f8;color:#122b4c;font:16px/1.5 system-ui}main,header div{max-width:760px;margin:auto;padding:20px}header{background:#102a4c;border-bottom:4px solid #d4ad37;color:white}header div{display:flex;align-items:center;justify-content:space-between}header b{letter-spacing:2px;color:#f3ce66}a{color:inherit}section{background:white;border:1px solid #dfe6ef;padding:clamp(16px,4vw,28px);border-radius:16px;margin-bottom:18px}h1,h2{margin:0 0 .4em;line-height:1.2}h2{font-size:1.25rem}p,small{color:#506079}input,button{font:inherit;border-radius:9px;padding:12px;width:100%;margin-top:5px}input{border:1px solid #aab9cc;color:#112b47}button{border:0;background:#702244;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.55}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}label{font-weight:600}label:first-child,button,output{grid-column:1/-1}output{font-weight:650;color:#702244}article{display:flex;align-items:center;justify-content:space-between;gap:1em;border-top:1px solid #d8e0ec;padding:.7em 0;overflow-wrap:anywhere}strong{white-space:nowrap}small{display:block}#account{overflow-wrap:anywhere}</style>
+<header><div><b>FUSAYA</b><a href="./">Volver al buscador</a></div></header>
+<main><section><h1>Administrar tarifas</h1><p id="account">Ingresa con tu correo autorizado de FUSAYA.</p><div id="login"></div><output id="notice" role="status"></output></section>
+<div id="app" hidden><section><h2>Agregar un lugar</h2><p>El valor corresponde al destino. Escribe los pesos sin puntos ni comas.</p>
+<form id="add"><label>Lugar<input required name="lugar" maxlength="120" placeholder="Barrio, conjunto o vereda"></label><label>Tarifa en pesos<input required type="number" name="precio" min="1" step="1" inputmode="numeric" placeholder="Ej. 5000"></label><label>Municipio<input required name="municipio" maxlength="120" value="Fusagasugá"></label><label>Tipo (opcional)<input name="tipo" list="types" maxlength="120"></label><datalist id="types"></datalist><label>Zona o sector (opcional)<input name="zona" maxlength="120"></label><button id="save">Guardar tarifa</button><output id="msg" role="status"></output></form></section>
+<section><h2 id="count">Lugares</h2><input type="search" id="search" aria-label="Buscar en el catálogo" placeholder="Comprobar si ya existe"><p id="info"></p><div id="rows"></div></section></div></main>
+<script>
+const endpoint='https://script.google.com/macros/s/AKfycbzP7C_6ztY-vesysVVTIDEllVDC2GiVnudK1z-LeVfPq4GRM11Yh3WXil-_CbZfaZZF/exec',by=id=>document.getElementById(id),money=n=>'$'+Number(n).toLocaleString('es-CO');
+let token='',rows=[];
+async function call(action,data={}){
+ const r=await fetch(endpoint,{method:'POST',body:JSON.stringify({...data,action,token}),credentials:'omit',redirect:'follow'});
+ const result=await r.json();if(!result.ok)throw Error(result.error);return result
+}
+function norm(x){return x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+function show(){
+ by('rows').replaceChildren();by('count').textContent=rows.length+' lugares';
+ const list=rows.filter(r=>norm([r.lugar,r.municipio,r.zona,r.tipo].join(' ')).includes(norm(by('search').value))).reverse();
+ by('info').textContent=list.length>20?'Mostrando los 20 más recientes de '+list.length:list.length+' coincidencias';
+ for(const r of list.slice(0,20)){
+ const item=document.createElement('article'),name=document.createElement('div'),meta=document.createElement('small'),price=document.createElement('strong');
+ name.textContent=r.lugar;meta.textContent=[r.municipio,r.tipo,r.zona].filter(Boolean).join(' · ');name.append(meta);price.textContent=money(r.precio);item.append(name,price);by('rows').append(item)
+ }
+}
+by('search').oninput=show;
+async function enter(resp){
+ token=resp.credential;by('notice').textContent='Verificando acceso…';
+ try{const data=await call('init');rows=data.rows;by('account').textContent=data.email;by('login').hidden=true;by('app').hidden=false;by('notice').textContent='';by('types').replaceChildren(...Array.from(new Set(rows.map(x=>x.tipo).filter(Boolean)),v=>new Option(v,v)));show()}
+ catch(e){token='';by('notice').textContent=e.message}
+}
+by('add').onsubmit=async e=>{
+ e.preventDefault();const f=e.currentTarget,p=Object.fromEntries(new FormData(f));p.precio=Number(p.precio);
+ if(!Number.isSafeInteger(p.precio)||p.precio<1||!p.lugar.trim()||!p.municipio.trim())return by('msg').textContent='Revisa los datos.';
+ if(!confirm('¿Publicar '+p.lugar+' en '+p.municipio+' por '+money(p.precio)+'?'))return;
+ by('save').disabled=true;by('msg').textContent='Guardando…';
+ try{await call('add',p);rows.push(p);f.reset();by('search').value='';show();by('msg').textContent='Tarifa guardada para '+p.lugar+'. Actualiza el buscador para verla.'}
+ catch(e){by('msg').textContent=e.message+' Si tienes dudas, actualiza y revisa el catálogo antes de repetir.'}
+ finally{by('save').disabled=false}
+};
+function boot(){google.accounts.id.initialize({client_id:'1045173864788-s2lplb0rucbood2t5tuef9344k8e3jqe.apps.googleusercontent.com',callback:enter});google.accounts.id.renderButton(by('login'),{theme:'outline',size:'large'})}
+</script><script async src="https://accounts.google.com/gsi/client" onload="boot()"></script></html>
