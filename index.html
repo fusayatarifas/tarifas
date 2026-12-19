@@ -400,7 +400,6 @@
           <li>Lluvia: <strong>+$1.000</strong></li>
           <li>Espera: <strong>+$1.000 por cada 10 minutos</strong></li>
           <li>Nocturno, de 11:00 p. m. a 4:00 a. m.: <strong>+$1.000</strong></li>
-          <li>Trayecto de extremo a extremo: <strong>+$1.000</strong></li>
           <li>Parqueadero: se cobra el valor del parqueadero si el servicio lo requiere.</li>
         </ul>
 
@@ -412,155 +411,48 @@
 
   <script>
 
-    const API_URL =
-      'https://script.google.com/macros/s/AKfycbxkdGqpZwe1EobbY_jHQvuODXHlOZHOot0XP-F-uQkCnfYNDU8y0Yoi_o4WyU_TL18v/exec';
-
-    const campo =
-      document.getElementById('consulta');
-
-    const estado =
-      document.getElementById('estado');
-
-    const resultados =
-      document.getElementById('resultados');
-
-    const seleccion =
-      document.getElementById('seleccion');
-
-    let temporizador = null;
-    let solicitud = 0;
-    let scriptAnterior = null;
-
-    campo.addEventListener('input', function () {
-
-      const texto =
-        campo.value.trim();
-
-      const idSolicitud =
-        ++solicitud;
-
-      clearTimeout(temporizador);
-
-      resultados.replaceChildren();
-
-      seleccion.classList.remove('visible');
-
-      if (scriptAnterior) {
-        scriptAnterior.remove();
-        scriptAnterior = null;
-      }
-
-      if (!texto) {
-        estado.textContent =
-          'Escribe para ver los lugares disponibles.';
-
-        estado.classList.remove('error');
-        return;
-      }
-
-      estado.textContent = 'Buscando...';
-      estado.classList.remove('error');
-
-      temporizador =
-        setTimeout(function () {
-
-          buscarConJSONP(
-            texto,
-            idSolicitud
-          );
-
-        }, 180);
-
-    });
-
-
-    function buscarConJSONP(
-      texto,
-      idSolicitud
-    ) {
-
-      const callbackName =
-        'fusayaTarifasCallback_' +
-        Date.now() +
-        '_' +
-        Math.floor(
-          Math.random() * 100000
-        );
-
-      let terminado = false;
-
-      window[callbackName] =
-        function (lista) {
-
-          terminado = true;
-
-          delete window[callbackName];
-
-          if (scriptAnterior) {
-            scriptAnterior.remove();
-            scriptAnterior = null;
-          }
-
-          if (
-            idSolicitud !== solicitud
-          ) {
-            return;
-          }
-
-          mostrarResultados(
-            Array.isArray(lista)
-              ? lista
-              : []
-          );
-        };
-
-
-      const script =
-        document.createElement('script');
-
-      script.src =
-        API_URL +
-        '?api=buscar' +
-        '&consulta=' +
-        encodeURIComponent(texto) +
-        '&prefix=' +
-        encodeURIComponent(callbackName);
-
-      script.async = true;
-
-      script.onerror =
-        function () {
-
-          if (terminado) {
-            return;
-          }
-
-          delete window[callbackName];
-
-          if (scriptAnterior) {
-            scriptAnterior.remove();
-            scriptAnterior = null;
-          }
-
-          if (
-            idSolicitud !== solicitud
-          ) {
-            return;
-          }
-
-          estado.textContent =
-            'No se pudo consultar la tarifa. Intenta nuevamente.';
-
-          estado.classList.add('error');
-        };
-
-      scriptAnterior =
-        script;
-
-      document.head.appendChild(script);
-    }
-
-
+const campo=document.getElementById('consulta'),estado=document.getElementById('estado'),resultados=document.getElementById('resultados'),seleccion=document.getElementById('seleccion');
+const LIVE='';
+let lugares=[], aviso='',seleccionActual=null;
+function normal(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function indexar(rows){return rows.map(item=>{const nombre=normal(item.lugar);return {item,nombre,txt:[nombre,normal(item.zona),normal(item.municipio),normal(item.tipo)].join(' ')}})}
+function buscar(q){
+ const term=normal(q),parts=term.split(' ');
+ if(!term)return [];
+ return lugares.filter(x=>parts.every(p=>x.txt.includes(p))).map(x=>({x,rank:x.nombre===term?0:x.nombre.startsWith(term)?1:x.nombre.includes(term)?2:parts.every(p=>x.nombre.includes(p))?3:4})).sort((a,b)=>a.rank-b.rank||a.x.nombre.localeCompare(b.x.nombre,'es')).map(v=>v.x.item)
+}
+function pintar(){
+ resultados.replaceChildren();seleccion.classList.remove('visible');
+ if(!normal(campo.value))estado.textContent='Escribe para ver los lugares disponibles.';
+ else if(!lugares.length)estado.textContent='Cargando tarifas…';
+ else mostrarResultados(buscar(campo.value));
+ if(aviso)estado.textContent+=' '+aviso;
+}
+campo.addEventListener('input',()=>{seleccionActual=null;pintar()});
+let cargando=false;
+async function cargar(){
+ if(cargando)return;cargando=true;
+ try{
+  let rows;aviso='';
+  try{
+   if(!LIVE)throw Error();
+   const r=await fetch(LIVE,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+   rows=await r.json();if(!Array.isArray(rows)||!rows.length)throw Error();
+   try{localStorage.setItem('fusaya-tarifas-v3',JSON.stringify(rows))}catch{}
+  }catch{
+   if(LIVE)aviso='Sin actualización. Confirma el precio con la oficina.';
+   try{rows=JSON.parse(localStorage.getItem('fusaya-tarifas-v3'))}catch{}
+   if(!Array.isArray(rows)||!rows.length)rows=await (await fetch('./lugares.json')).json();
+  }
+  lugares=indexar(rows);pintar();
+  if(seleccionActual){
+   const match=rows.find(v=>['lugar','tipo','zona','municipio'].every(k=>v[k]===seleccionActual[k]));
+   if(match)seleccionarLugar(match);
+  }
+ }catch{aviso='No se pudo cargar el catálogo. Revisa tu conexión y actualiza.';estado.textContent=aviso}
+ finally{cargando=false}
+}
+cargar();document.addEventListener('visibilitychange',()=>{if(!document.hidden)cargar()});window.addEventListener('online',cargar);
     function mostrarResultados(lista) {
 
       resultados.replaceChildren();
@@ -574,9 +466,7 @@
       }
 
       estado.textContent =
-        lista.length === 50
-          ? 'Mostrando los primeros 50 resultados.'
-          : lista.length +
+        lista.length +
             (
               lista.length === 1
                 ? ' resultado.'
@@ -646,6 +536,7 @@
 
 
     function seleccionarLugar(item) {
+      seleccionActual=item;
 
       document.getElementById(
         'seleccionLugar'
@@ -676,7 +567,7 @@
       );
 
       estado.textContent =
-        'Tarifa del lugar seleccionado.';
+        'Tarifa del lugar seleccionado. '+aviso;
     }
 
 
