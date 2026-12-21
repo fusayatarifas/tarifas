@@ -1,4 +1,4 @@
-const CACHE_NAME='tarifas-fusaya-v4';
+const CACHE_NAME='tarifas-fusaya-v5';
 const ARCHIVOS=['./','./index.html','./lugares.json','./manifest.json','./icon-192.png?v=4','./icon-512.png?v=4'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE_NAME);await cache.addAll(ARCHIVOS);await self.skipWaiting()})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{await Promise.all((await caches.keys()).filter(n=>n.startsWith('tarifas-fusaya-')&&n!==CACHE_NAME).map(n=>caches.delete(n)));await self.clients.claim()})()));
