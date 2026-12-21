@@ -1,77 +1,17 @@
-const CACHE_NAME = 'tarifas-fusaya-v3';
-
-const ARCHIVOS = [
-  './',
-  './index.html',
-  './lugares.json',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './fondo-fusaya.png'
-];
-
-self.addEventListener('install', function(event) {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(function(cache) {
-      return cache.addAll(ARCHIVOS);
-    })
-  );
-
-  self.skipWaiting();
-});
-
-self.addEventListener('activate', function(event) {
-  event.waitUntil(
-    caches.keys().then(function(names) {
-      return Promise.all(
-        names
-          .filter(function(name) {
-            return name.startsWith('tarifas-fusaya-') && name !== CACHE_NAME;
-          })
-          .map(function(name) {
-            return caches.delete(name);
-          })
-      );
-    })
-  );
-
-  self.clients.claim();
-});
-
-self.addEventListener('fetch', function(event) {
-  if (event.request.method !== 'GET') {
-    return;
-  }
-
-  const url = new URL(event.request.url);
-
-  if (!url.href.startsWith(self.registration.scope)) {
-    return;
-  }
-
-  // Para la app principal, buscar primero la versión nueva.
-  if (
-    url.pathname.endsWith('/') ||
-    url.pathname.endsWith('/index.html') ||
-    url.pathname.endsWith('/lugares.json') ||
-    url.pathname.endsWith('/manifest.json') ||
-    url.pathname.endsWith('/sw.js')
-  ) {
-    event.respondWith(
-      fetch(event.request)
-        .then(function(response) {
-          return response;
-        })
-        .catch(function() {
-          return caches.match(event.request);
-        })
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(event.request).then(function(cached) {
-      return cached || fetch(event.request);
-    })
-  );
+const CACHE_NAME='tarifas-fusaya-v4';
+const ARCHIVOS=['./','./index.html','./lugares.json','./manifest.json','./icon-192.png?v=4','./icon-512.png?v=4'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE_NAME);await cache.addAll(ARCHIVOS);await self.skipWaiting()})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{await Promise.all((await caches.keys()).filter(n=>n.startsWith('tarifas-fusaya-')&&n!==CACHE_NAME).map(n=>caches.delete(n)));await self.clients.claim()})()));
+self.addEventListener('fetch',event=>{
+ const req=event.request;if(req.method!=='GET')return;
+ const url=new URL(req.url);if(!url.href.startsWith(self.registration.scope))return;
+ const scope=new URL(self.registration.scope),path=url.pathname.slice(scope.pathname.length);
+ const navigation=req.mode==='navigate'&&(path===''||path==='index.html');
+ const fallback=path==='lugares.json'||path==='manifest.json';
+ if(navigation||fallback){
+  event.respondWith((async()=>{try{return await fetch(req)}catch(error){const cache=await caches.open(CACHE_NAME);return await cache.match(req,{ignoreSearch:true})||await cache.match(new URL(navigation?'./index.html':'./'+path,self.registration.scope))||Response.error()}})());return;
+ }
+ if((path==='icon-192.png'||path==='icon-512.png')&&url.search==='?v=4'){
+  event.respondWith((async()=>{const cache=await caches.open(CACHE_NAME);return await cache.match(req)||await fetch(req)})());
+ }
 });
